@@ -45,7 +45,7 @@ let rnd=Math.random;
 function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 let gender='m';try{gender=localStorage.getItem('stairs_gender')==='f'?'f':'m'}catch(e){}
 let free700=2;try{const v=localStorage.getItem('stairs_free700');if(v!==null)free700=Math.max(0,+v||0)}catch(e){}
-function setGender(g){if(st!=='ready')return;gender=g;try{localStorage.setItem('stairs_gender',g)}catch(e){}}
+function setGender(g){if(st!=='ready')return;gender=g;try{localStorage.setItem('stairs_gender',g)}catch(e){}if(online)send({t:'name',name:myName,gender})}
 let st='ready',d,cn=[],x,p,f,gauge,score,dir,timerOn,pI,pX,cI,cX,hop,leg,dead,deadT,fallV,rot,wdir,newBest;
 const stars=Array.from({length:55},()=>({x:Math.random(),y:Math.random()*H,r:Math.random()*1.4+.4,z:Math.random()*.8+.2}));
 
@@ -96,6 +96,7 @@ const down=new Set();
 const CLIMB=['KeyP','Equal','NumpadEqual','Backspace'];
 addEventListener('keydown',e=>{
   if(modalOpen)return;
+  if(st==='over'&&pvp&&pvp.result){e.preventDefault();return}
   const c=e.code,isClimb=CLIMB.includes(c),isTurn=c==='KeyE',isPause=c==='Digit2'||c==='Numpad2',e1=c==='Digit3'||c==='Numpad3',e2=c==='Digit4'||c==='Numpad4',e3=c==='Digit5'||c==='Numpad5',e4=c==='KeyM',e5=c==='KeyF';
   if(!(isClimb||isTurn||isPause||e1||e2||e3||e4||e5)||e.ctrlKey||e.metaKey||e.altKey)return;
   e.preventDefault();
@@ -124,7 +125,7 @@ cv.addEventListener('pointerdown',e=>{e.preventDefault();
     const r=cv.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*W,py=(e.clientY-r.top)/r.height*H;
     if(py>330&&py<380&&Math.abs(px-W/2)<60)cancelWait();
   }
-  else if(st==='over'&&pvp){if(pvp.result&&deadT>.7)toReady()}
+  else if(st==='over'&&pvp){if(pvp.result&&pvp.endAt&&performance.now()-pvp.endAt>=2000){const r=cv.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*W,py=(e.clientY-r.top)/r.height*H;if(py>355&&py<420&&px>W/2-120&&px<W/2+120&&!pvp.rematchMine){send({t:'pvp_rematch'});pvp.rematchMine=true}else if(py>=420&&py<480&&px>W/2-120&&px<W/2+120)toReady()}}
   else if(st==='over'&&deadT>.7){
     if(!canRevive){act('climb');return}
     const r=cv.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*W,py=(e.clientY-r.top)/r.height*H;
@@ -282,7 +283,10 @@ function pvpOverlay(){
   ctx.fillStyle='#fff';ctx.font=`700 20px ${FONT}`;ctx.fillText('나 '+pvp.you+'계단  vs  '+pvp.name+' '+pvp.opp+'계단',W/2,290);
   ctx.font=`600 14px ${FONT}`;ctx.fillStyle='#b9c2ff';
   if(pvp.reason==='left')ctx.fillText('상대가 나갔어요',W/2,318);
-  ctx.fillText('아무 키나 눌러 메뉴로',W/2,350);
+  if(pvp.endAt && performance.now()-pvp.endAt>=2000){
+    cbtn(W/2-112,365,224,48,pvp.rematchMine?'요청 전송됨':'재대결 요청',pvp.rematchOther?'상대도 요청했어요':'양쪽 모두 누르면 재대결','#3fae5a',!pvp.rematchMine);
+    cbtn(W/2-112,425,224,42,'메뉴로 돌아가기','','#596174');
+  }else{ctx.fillText('잠시 후 재대결 버튼이 표시됩니다',W/2,350)}
 }
 function readyOverlay3(){
   dim(.7);ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font=`800 30px ${FONT}`;ctx.fillText('무한 계단',W/2,60);
@@ -297,7 +301,7 @@ function readyOverlay3(){
   ctx.font=`600 13px ${FONT}`;
   if(!top10.length){ctx.fillStyle='#9aa0b4';ctx.fillText(online?'아직 기록이 없어요':'서버에 연결되면 랭킹이 보여요',W/2,340)}
   top10.forEach((r,i)=>{const y=328+i*17;ctx.fillStyle=r.name===myName?'#ffd24a':'#dfe4ff';ctx.textAlign='left';ctx.fillText((i+1)+'. '+r.name+(r.live?' ●':''),W/2-120,y);ctx.textAlign='right';ctx.fillText(r.score+'계단',W/2+120,y)});
-  ctx.textAlign='center';ctx.font=`600 11px ${FONT}`;ctx.fillStyle='#b9c2ff';ctx.fillText('시작 후 첫 계단 전에 엘리베이터 선택(3/4/5) · 캐릭터 M/F · 꺾기 E · 일시정지 2',W/2,508);
+  ctx.textAlign='center';ctx.font=`600 11px ${FONT}`;ctx.fillStyle='#b9c2ff';ctx.fillText('시작 후 첫 계단 전에 엘리베이터 선택(3/4/5) · 캐릭터 M/F/G · 꺾기 E · 일시정지 2',W/2,508);
 }
 function drawCoinHUD(){
   ctx.save();ctx.textAlign='left';
@@ -337,6 +341,11 @@ function draw(){
     if(sy>-SH&&sy<H+SH)stair(sx,sy,i);
   }
   const ppx=W/2+(pX-cX),ppy=BASE-(pI-cI)*SH+10+hy;
+  if(pvp&&st!=='wait'&&pvp.oppScore>=0){gen(Math.max(p,pvp.oppScore)+70)}
+  if(pvp&&st!=='wait'&&pvp.oppScore>=0&&pvp.oppScore<d.length){
+    const oi=Math.max(0,Math.min(d.length-1,pvp.oppScore)),ox=W/2+(x[oi]-cX)+24,oy=BASE-(oi-cI)*SH+10;
+    ctx.save();ctx.globalAlpha=(pvp.oppDead ? .42 : .82);drawPlayer(ox,oy,1,0,pvp.oppGender||'m');ctx.restore();
+  }
   drawPlayer(ppx,ppy,fd,Math.min(1,-hy/7));
   ctx.restore();
   drawCoinHUD();drawExtraHUD();// HUD
@@ -363,21 +372,22 @@ function connect(){
   if(location.protocol==='file:'||!location.host)return;
   let s;try{s=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host)}catch(e){return}
   ws=s;
-  s.onopen=()=>{online=true;send({t:'hello',id:myId,name:myName})};
+  s.onopen=()=>{online=true;send({t:'hello',id:myId,name:myName,gender})};
   s.onclose=()=>{online=false;ws=null;
     if(st==='wait'){st='ready';wait=null}
-    if(pvp&&!pvp.result){pvp.result='lose';pvp.you=score;pvp.opp=pvp.oppScore;pvp.reason='disconnect';if(st==='play'||st==='count'){st='over';deadT=1;canRevive=false}}
+    if(pvp&&!pvp.result){pvp.result='lose';pvp.you=score;pvp.opp=pvp.oppScore;pvp.reason='disconnect';pvp.endAt=performance.now();if(st==='play'||st==='count'){st='over';deadT=1;canRevive=false}}
     setTimeout(connect,2000)};
   s.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}onMsg(m)};
 }
 function onMsg(m){
   if(m.t==='top')top10=m.list||[];
-  else if(m.t==='match'){if(st==='wait')startPvp(m.seed,m.opp)}
-  else if(m.t==='opp'&&pvp){pvp.oppScore=m.score;pvp.oppDead=!!m.dead}
-  else if(m.t==='end'&&pvp){pvp.result=m.result;pvp.you=m.you;pvp.opp=m.opp;pvp.reason=m.reason;if(st==='play'||st==='count'){st='over';deadT=1;canRevive=false}}
+  else if(m.t==='match'){if(st==='wait'||(pvp&&pvp.result))startPvp(m.seed,m.opp,m.oppGender)}
+  else if(m.t==='opp'&&pvp){pvp.oppScore=m.score;pvp.oppDead=!!m.dead;if(m.gender)pvp.oppGender=m.gender}
+  else if(m.t==='rematch_wait'&&pvp){pvp.rematchMine=!!m.mine;pvp.rematchOther=!!m.other}
+  else if(m.t==='end'&&pvp){pvp.result=m.result;pvp.you=m.you;pvp.opp=m.opp;pvp.reason=m.reason;pvp.endAt=performance.now();if(st==='play'||st==='count'){st='over';deadT=1;canRevive=false}}
   else if(m.t==='err')flash(m.msg);
 }
-function startPvp(seed,opp){reset(seed);revived=true;canRevive=false;pvp={name:opp,oppScore:0,oppDead:false,result:null};wait=null;st='count';countT=3}
+function startPvp(seed,opp,oppGender='m'){reset(seed);revived=true;canRevive=false;pvp={name:opp,oppGender:oppGender||'m',oppScore:0,oppDead:false,result:null,rematchMine:false,rematchOther:false};wait=null;st='count';countT=3}
 function startRandom(){if(st!=='ready')return;if(!online){flash('서버에 연결되지 않았어요');return}send({t:'pvp_random'});wait={room:null};st='wait'}
 function startRoom(){
   if(st!=='ready')return;if(!online){flash('서버에 연결되지 않았어요');return}
@@ -395,5 +405,62 @@ let last=performance.now();
 function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;tm=t/1000;update(dt);draw();drawToast();requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 </script>
+<!--skin-start--><script>
+(()=>{
+const S={"left":"https://cdn.jsdelivr.net/gh/arthur-ryu/infcdn@main/assets/left.png","right":"https://cdn.jsdelivr.net/gh/arthur-ryu/infcdn@main/assets/right.png","stair":"https://cdn.jsdelivr.net/gh/arthur-ryu/infcdn@main/assets/stair.png","wait1":"https://cdn.jsdelivr.net/gh/arthur-ryu/infcdn@main/assets/wait1.png","wait2":"https://cdn.jsdelivr.net/gh/arthur-ryu/infcdn@main/assets/wait2.png","upwait":"https://cdn.jsdelivr.net/gh/arthur-ryu/infcdn@main/assets/upwait.png","up1":"https://cdn.jsdelivr.net/gh/arthur-ryu/infcdn@main/assets/up1.png","up2":"https://cdn.jsdelivr.net/gh/arthur-ryu/infcdn@main/assets/up2.png","up3":"https://cdn.jsdelivr.net/gh/arthur-ryu/infcdn@main/assets/up3.png"};const I={};for(const k in S){I[k]=new Image();I[k].src=S[k]}
+// 버튼 이미지
+const css=document.createElement('style');
+css.textContent='.btns{justify-content:space-between}.btns button#bt,.btns button#bc{flex:none;width:min(15vh,130px);height:min(15vh,130px);font-size:0;box-shadow:none;backdrop-filter:none;border-radius:0}'+
+['bt:left','bc:right'].map(s=>{const[id,n]=s.split(':');return `.btns button#${id},.btns button#${id}:active{background:url(${S[n]}) center/contain no-repeat!important;image-rendering:pixelated}`}).join('')+
+'.btns button#bt:active,.btns button#bc:active{filter:brightness(.85)}';
+document.head.appendChild(css);
+I.left.onerror=I.right.onerror=()=>css.remove(); // 버튼 이미지가 깨지면 기본 버튼으로 복구
+// 계단
+const oldStair=stair;
+stair=function(sx,sy,i){
+  if(!I.stair.naturalWidth)return oldStair(sx,sy,i);
+  ctx.imageSmoothingEnabled=false;ctx.drawImage(I.stair,sx-SW/2,sy,SW,SH-3);
+  if(cn[i]){const by=sy-8+Math.sin(tm*5+i)*1.5;ctx.fillStyle='#e0a800';ctx.beginPath();ctx.arc(sx,by,7,0,7);ctx.fill();ctx.fillStyle='#ffd24a';ctx.beginPath();ctx.arc(sx,by,5.5,0,7);ctx.fill()}
+};
+// 오르기 애니메이션: 한 계단마다 up1→up2→up3 전부 재생
+let t0=-1e9,dur=180,prev=0;
+const oldStep=stepMove;
+stepMove=function(kind){
+  const before=p;oldStep(kind);
+  if(p>before){const n=performance.now();dur=Math.max(60,Math.min(180,(n-prev)*.9));prev=t0=n}
+};
+// 캐릭터 (a = 아저씨). cx = 이미지에서 몸 중심의 가로 위치(비율)
+const CX={wait1:.52,wait2:.52,upwait:.51,up1:.34,up2:.34,up3:.53};
+const oldDraw=drawPlayer;
+drawPlayer=function(px,py,face,s,g=gender){
+  if(g!=='a')return oldDraw(px,py,face,s,g);
+  const now=performance.now(),el=now-t0,idle=Math.floor(now/500)%2?'wait2':'wait1';
+  let k=idle;
+  if(st!=='ready'&&p>0)k=el<dur&&!dead?'up'+(1+Math.floor(el/dur*3)):'upwait';
+  const im=I[k];if(!im.naturalWidth)return oldDraw(px,py,face,s,'m');
+  const u=1.17/4*1.32,w=im.width*u,h=im.height*u; // 모든 그림의 도트 1칸 = 4px
+  ctx.save();ctx.translate(px,py);ctx.rotate(rot);ctx.scale(-face,1); // 원본은 왼쪽을 봄
+  ctx.imageSmoothingEnabled=false;ctx.drawImage(im,-w*CX[k],-h+2,w,h);ctx.restore();
+};
+// 캐릭터 선택 버튼 3개
+const BX={m:-130,f:-42,a:46},NAME={m:'남자',f:'여자',a:'비즈니스맨'};
+function one(by,g){
+  ctx.fillStyle=gender===g?'#3fae5a':'#4b5060';rr(W/2+BX[g],by,84,46,12);ctx.fill();
+  ctx.save();ctx.translate(W/2+BX[g]+19,by+43);ctx.scale(.52,.52);drawPlayer(0,0,1,0,g);ctx.restore();
+  ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font=`800 ${NAME[g].length>3?10:14}px ${FONT}`;ctx.fillText(NAME[g],W/2+BX[g]+(NAME[g].length>3?58:57),by+28);
+}
+gbtn=function(bx,by,t,g){one(by,g);if(g==='f')one(by,'a')};
+addEventListener('pointerdown',e=>{
+  if(st!=='ready'||modalOpen||e.target!==cv)return;
+  const r=cv.getBoundingClientRect(),x0=(e.clientX-r.left)/r.width*W-W/2,y0=(e.clientY-r.top)/r.height*H;
+  if(y0<=212||y0>=258||x0<-130||x0>130)return;
+  e.preventDefault();e.stopPropagation();
+  for(const g in BX)if(x0>=BX[g]&&x0<=BX[g]+84)setGender(g);
+},true);
+addEventListener('keydown',e=>{if(!modalOpen&&e.code==='KeyG'&&!e.ctrlKey&&!e.metaKey)setGender('a')});
+try{if(localStorage.getItem('stairs_gender')==='a')gender='a'}catch(e){}
+})();
+
+</script><!--skin-end-->
 </body>
 </html>
