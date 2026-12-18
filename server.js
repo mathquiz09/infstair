@@ -50,23 +50,22 @@ function leaveWait(c) {
   c.waitRoom = null;
 }
 function startMatch(a, b) {
-  const M = { p: [a, b], score: [0, 0], dead: [false, false], over: false };
+  const M = { p: [a, b], score: [0, 0], dead: [false, false], over: false, rematch: [false, false] };
   a.match = b.match = M; a.side = 0; b.side = 1; a.waitRoom = b.waitRoom = null;
   const seed = 1 + Math.floor(Math.random() * 2147483646);
-  send(a, { t: 'match', seed, opp: b.name }); send(b, { t: 'match', seed, opp: a.name });
+  send(a, { t: 'match', seed, opp: b.name, oppGender: b.gender || 'm' }); send(b, { t: 'match', seed, opp: a.name, oppGender: a.gender || 'm' });
 }
 function finish(M, w, reason) {
   M.over = true;
   M.p.forEach((pl, k) => {
     send(pl, { t: 'end', result: w === -1 ? 'draw' : (w === k ? 'win' : 'lose'), you: M.score[k], opp: M.score[1 - k], reason });
-    pl.match = null;
   });
 }
 function matchScore(c, s, dead) {
   const M = c.match; if (!M || M.over) return;
   const i = c.side, j = 1 - i;
   M.score[i] = s; M.dead[i] = dead;
-  send(M.p[j], { t: 'opp', score: s, dead });
+  send(M.p[j], { t: 'opp', score: s, dead, gender: c.gender || 'm' });
   if (M.dead[0] && M.dead[1]) finish(M, M.score[0] > M.score[1] ? 0 : M.score[1] > M.score[0] ? 1 : -1, 'both');
   else if (M.dead[j] && !M.dead[i] && s > M.score[j]) finish(M, i, 'passed');   // 살아있는 쪽이 먼저 탈락한 상대 기록을 넘김
   else if (M.dead[i] && !M.dead[j] && M.score[j] > s) finish(M, j, 'passed');   // 탈락했는데 상대가 이미 더 높음
@@ -74,7 +73,7 @@ function matchScore(c, s, dead) {
 function forfeit(c) { if (c.match && !c.match.over) finish(c.match, 1 - c.side, 'left'); c.match = null; }
 
 wss.on('connection', ws => {
-  const c = { ws, id: null, name: 'player', score: 0, lastT: Date.now(), dead: true, match: null, side: 0, waitRoom: null };
+  const c = { ws, id: null, name: 'player', gender: 'm', score: 0, lastT: Date.now(), dead: true, match: null, side: 0, waitRoom: null };
   clients.add(c);
   send(c, { t: 'top', list: topList() });
   ws.on('message', raw => {
@@ -84,6 +83,7 @@ wss.on('connection', ws => {
       case 'hello': case 'name': {
         if (m.t === 'hello') c.id = clean(m.id, 40) || null;
         c.name = clean(m.name) || 'player';
+        if (m.gender === 'f' || m.gender === 'a' || m.gender === 'm') c.gender = m.gender;
         if (c.id) { if (!scores[c.id]) scores[c.id] = { name: c.name, best: 0 }; else scores[c.id].name = c.name; dirty = topDirty = true; }
         break; }
       case 'score': {
@@ -111,7 +111,13 @@ wss.on('connection', ws => {
         if (w && w !== c && w.ws.readyState === 1) { rooms.delete(room); startMatch(w, c); }
         else { rooms.set(room, c); c.waitRoom = room; send(c, { t: 'wait', room }); }
         break; }
-      case 'pvp_cancel': leaveWait(c); forfeit(c); break;
+      case 'pvp_rematch': {
+        const M = c.match; if (!M || !M.over) break;
+        M.rematch[c.side] = true;
+        M.p.forEach((pl, i) => send(pl, { t: 'rematch_wait', mine: M.rematch[i], other: M.rematch[1-i] }));
+        if (M.rematch[0] && M.rematch[1] && M.p.every(pl => pl.ws.readyState === 1)) startMatch(M.p[0], M.p[1]);
+        break; }
+      case 'pvp_cancel': leaveWait(c); forfeit(c); c.match = null; break;
     }
   });
   ws.on('close', () => { clients.delete(c); leaveWait(c); forfeit(c); topDirty = true; });
