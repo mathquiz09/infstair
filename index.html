@@ -512,5 +512,68 @@ try{const sg=localStorage.getItem('stairs_gender');if(sg==='a'||sg==='n')gender=
 })();
 
 </script><!--skin-end-->
+
+  <script>
+(()=>{
+// ── 신 캐릭터: 크기 확대 + 오를 때 사진만 좌우 반전 ──
+let t0=-1e9,dur=180,prev=0;
+const oldStep=stepMove;
+stepMove=function(kind){
+  const before=p;oldStep(kind);
+  if(p>before){const n=performance.now();dur=Math.max(60,Math.min(180,(n-prev)*.9));prev=t0=n}
+};
+const oldDraw=drawPlayer;
+drawPlayer=function(px,py,face,s,g=gender){
+  if(g!=='n'||(px===0&&py===0))return oldDraw(px,py,face,s,g); // 선택 버튼 미리보기는 그대로
+  const climbing=st!=='ready'&&p>0&&!dead&&performance.now()-t0<dur;
+  const k=88/68; // 신 크기: 88을 올리면 더 커져요
+  ctx.save();ctx.translate(px,py);ctx.scale(climbing?-k:k,k);ctx.translate(-px,-py);
+  oldDraw(px,py,face,s,g);ctx.restore();
+};
+
+// ── 계단 스킨: 일반 / 보너스 ──
+let skin='normal';try{if(localStorage.getItem('stairs_skin')==='bonus')skin='bonus'}catch(e){}
+const img=new Image();img.crossOrigin='anonymous';
+img.src='https://cdn.jsdelivr.net/gh/arthur-ryu/infcdn@main/assets/1000038187.png';
+let crop=null;
+function drawBonus(x,y,w,h){ // 투명 여백을 잘라내고 계단 크기에 맞춤
+  if(!img.naturalWidth)return false;
+  if(!crop){
+    const cw=img.naturalWidth,ch=img.naturalHeight,c=document.createElement('canvas');c.width=cw;c.height=ch;
+    const g=c.getContext('2d');g.drawImage(img,0,0);
+    let ax=cw,ay=ch,bx=-1,by=-1;
+    try{const d=g.getImageData(0,0,cw,ch).data;
+      for(let yy=0;yy<ch;yy++)for(let xx=0;xx<cw;xx++)if(d[(yy*cw+xx)*4+3]>16){ax=Math.min(ax,xx);bx=Math.max(bx,xx);ay=Math.min(ay,yy);by=Math.max(by,yy)}
+    }catch(e){}
+    crop=bx<0?[0,0,cw,ch]:[ax,ay,bx-ax+1,by-ay+1];
+  }
+  ctx.imageSmoothingEnabled=false;ctx.drawImage(img,...crop,x,y,w,h);return true;
+}
+const normalStair=stair;
+stair=function(sx,sy,i){
+  if(skin!=='bonus'||!drawBonus(sx-SW/2,sy,SW,SH-3))return normalStair(sx,sy,i);
+  if(cn[i]){const cy=sy-8+Math.sin(tm*5+i)*1.5;ctx.fillStyle='#e0a800';ctx.beginPath();ctx.arc(sx,cy,7,0,7);ctx.fill();ctx.fillStyle='#ffd24a';ctx.beginPath();ctx.arc(sx,cy,5.5,0,7);ctx.fill()}
+};
+const LIST=[['normal','일반 계단',-130],['bonus','보너스 계단',4]],Y=485,BH=30;
+function setSkin(k){if(st!=='ready')return;skin=k;try{localStorage.setItem('stairs_skin',k)}catch(e){}}
+const oldReady=readyOverlay3;
+readyOverlay3=function(){
+  oldReady();
+  ctx.fillStyle='#0b0f22';ctx.fillRect(W/2-134,Y-2,268,BH+4);
+  for(const [k,name,dx] of LIST){
+    ctx.fillStyle=skin===k?'#3fae5a':'#4b5060';rr(W/2+dx,Y,126,BH,9);ctx.fill();
+    ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font=`800 13px ${FONT}`;ctx.fillText(name,W/2+dx+63,Y+20);
+  }
+};
+addEventListener('pointerdown',e=>{
+  if(st!=='ready'||modalOpen||e.target!==cv)return;
+  const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W-W/2,y=(e.clientY-r.top)/r.height*H;
+  if(y<Y||y>Y+BH)return;
+  for(const [k,,dx] of LIST)if(x>=dx&&x<=dx+126){e.preventDefault();e.stopPropagation();setSkin(k)}
+},true);
+addEventListener('keydown',e=>{if(modalOpen||e.ctrlKey||e.metaKey||e.repeat)return;if(e.code==='KeyB')setSkin(skin==='normal'?'bonus':'normal')});
+})();
+</script>
+  
 </body>
 </html>
