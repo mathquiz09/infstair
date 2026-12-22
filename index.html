@@ -50,7 +50,6 @@ let st='ready',d,cn=[],x,p,f,gauge,score,dir,timerOn,pI,pX,cI,cX,hop,leg,dead,de
 const stars=Array.from({length:55},()=>({x:Math.random(),y:Math.random()*H,r:Math.random()*1.4+.4,z:Math.random()*.8+.2}));
 
 let mode,left,hy=0,hvel=0,canRevive=false,lastT=0,revived=false,wph=0,wphT=0,fd=1,tm=0,rideT=0,rideDur=1,rideTo=0,readyT=0;
-let timeMode=false,timeStarted=0,timeElapsed=0,timeResult=null,rankMode='stairs',timeTop10=[];
 function pick(w){const r=rnd();let a=0;for(const [v,q] of w){a+=q;if(r<a)return v}return w[w.length-1][0]}
 function gen(n){
   while(d.length<n){
@@ -67,7 +66,7 @@ function reset(seed){rnd=seed?mulberry(seed):Math.random;mode='climb';left=6;rev
 reset();
 
 function die(wd){
-  dead=true;deadT=wd?0:.12;wdir=wd;fallV=-4;st='over';timeMode=false;canRevive=score>=100&&!revived;sendScore(true);send({t:'dead',score});
+  dead=true;deadT=wd?0:.12;wdir=wd;fallV=-4;st='over';canRevive=score>=100&&!revived;sendScore(true);send({t:'dead',score});
   if(score>best){best=score;newBest=true;try{localStorage.setItem('stairs_best',best)}catch(e){}}
 }
 // 입력은 키를 누르는 즉시 동기적으로 처리 → 빠르게 눌러도 입력이 밀리거나 씹히지 않음
@@ -76,19 +75,15 @@ function stepMove(kind){
   if(!ok){die(kind==='climb'?f:-f);return}
   f=need;p++;score=p;timerOn=true;if(cn[p]){cn[p]=false;coins++;saveCoins()}sendScore();{const nt=performance.now();hvel=nt-lastT>150?-190:-100;lastT=nt}leg^=1;wphT+=Math.PI;
   gauge=Math.min(1,gauge+.05);gen(p+70);
-  if(timeMode){
-    if(!timeStarted)timeStarted=performance.now();
-    if(score>=200){timeElapsed=performance.now()-timeStarted;timeResult=timeElapsed;st='over';dead=true;deadT=1;send({t:'time',ms:Math.floor(timeElapsed)});timeMode=false;flash('200타임 완주! 기록 저장 중');}
-  }
 }
 function act(kind){if(st==='wait'){if(kind==='turn')cancelWait();return}if(st==='count')return;
   if(st==='ready'){if(performance.now()-readyT<500)return;st='play';return}
-  if(st==='over'){if(deadT>.7){if(timeResult!==null)toReady();else if(pvp){if(pvp.result)toReady()}else if(canRevive&&kind==='climb')revive();else toReady()}return}
+  if(st==='over'){if(deadT>.7){if(pvp){if(pvp.result)toReady()}else if(canRevive&&kind==='climb')revive();else toReady()}return}
   if(st==='play')stepMove(kind);
 }
 function togglePause(){if(pvp)return;if(st==='play')st='paused';else if(st==='paused')st='play'}
 function revive(){revived=true;dead=false;deadT=0;st='play';gauge=1;timerOn=false;pI=p;pX=x[p];cI=p;cX=x[p];hy=0;hvel=0;rot=0;fallV=0;wdir=0}
-function toReady(){if(pvp&&!pvp.result)send({t:'pvp_cancel'});pvp=null;wait=null;timeMode=false;timeStarted=0;timeResult=null;reset();st='ready';readyT=performance.now()}
+function toReady(){if(pvp&&!pvp.result)send({t:'pvp_cancel'});pvp=null;wait=null;reset();st='ready';readyT=performance.now()}
 function giveUp(){toReady()}
 function buyElevator(n){
   if(st!=='ready'&&!elevOK())return;
@@ -117,12 +112,10 @@ cv.addEventListener('pointerdown',e=>{e.preventDefault();
   else if(st==='ready'){
     const r=cv.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*W,py=(e.clientY-r.top)/r.height*H;
     if(px>W/2-130&&px<W/2+130){
-      if(py>88&&py<130)act('climb');
-      else if(py>137&&py<179)start200Time();
-      else if(py>186&&py<228){if(px<W/2)startRandom();else startRoom()}
-      else if(py>235&&py<281){if(px<W/2)setGender('m');else setGender('f')}
-      else if(py>330&&py<362)rankMode=rankMode==='stairs'?'time':'stairs';
-      else if(py>282&&py<306)askName();
+      if(py>104&&py<150)act('climb');
+      else if(py>158&&py<204){if(px<W/2)startRandom();else startRoom()}
+      else if(py>212&&py<258){if(px<W/2)setGender('m');else setGender('f')}
+      else if(py>262&&py<284)askName();
     }
   }
   else if(st==='play'&&elevOK()){
@@ -152,7 +145,7 @@ function update(dt){toastT-=dt;
     if(u>=1){p=rideTo;score=p;st='play';timerOn=false;gauge=1;pI=cI=p;pX=cX=x[p];f=d[p-1];fd=f;cn[p]=false;sendScore(true)}
     return;
   }
-  if(st==='play'&&timerOn&&!timeMode){
+  if(st==='play'&&timerOn){
     gauge-=(.2+.3*Math.min(1,score/3000))*dt;
     if(gauge<=0){gauge=0;die(0)}
   }
@@ -297,26 +290,21 @@ function pvpOverlay(){
   }else{ctx.fillText('잠시 후 재대결 버튼이 표시됩니다',W/2,350)}
 }
 function readyOverlay3(){
-  dim(.7);ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font=`800 30px ${FONT}`;ctx.fillText('무한 계단',W/2,48);
-  ctx.font=`700 15px ${FONT}`;ctx.fillStyle='#ffd24a';ctx.fillText('코인 '+coins,W/2,73);
-  cbtn(W/2-130,88,260,42,'걸어서 시작','일반 무한 계단','#3a86d9');
-  cbtn(W/2-130,137,260,42,'200타임 도전','200계단 완주 시간 측정','#159b83');
-  cbtn(W/2-130,186,126,42,'PVP 랜덤','랜덤 매칭','#d9435a',online);
-  cbtn(W/2+4,186,126,42,'PVP 방','방이름 입력','#8a4fd0',online);
-  gbtn(W/2-130,235,'남자','m');gbtn(W/2+4,235,'여자','f');
-  ctx.textAlign='center';ctx.font=`600 11px ${FONT}`;ctx.fillStyle=online?'#7ee787':'#ff8a80';
-  ctx.fillText((online?'● 온라인':'○ 오프라인')+' · 닉네임 '+myName+' (탭해서 변경)',W/2,294);
-  ctx.fillStyle='#fff';ctx.font=`800 13px ${FONT}`;ctx.fillText(rankMode==='stairs'?'계단 TOP 10':'200타임 TOP 10',W/2,321);
-  cbtn(W/2-82,330,164,30,rankMode==='stairs'?'200타임 랭킹 보기':'계단 랭킹 보기','','#596174');
-  const rows=rankMode==='stairs'?top10:timeTop10;
-  ctx.font=`600 12px ${FONT}`;
-  if(!rows.length){ctx.fillStyle='#9aa0b4';ctx.fillText(online?'아직 기록이 없어요':'서버에 연결되면 랭킹이 보여요',W/2,390)}
-  rows.slice(0,10).forEach((r,i)=>{const y=374+i*16;ctx.fillStyle=r.name===myName?'#ffd24a':'#dfe4ff';ctx.textAlign='left';ctx.fillText((i+1)+'. '+r.name,W/2-120,y);ctx.textAlign='right';ctx.fillText(rankMode==='stairs'?(r.score||r.v||0)+'계단':formatTime(r.ms||r.v),W/2+120,y)});
-  ctx.textAlign='center';ctx.font=`600 10px ${FONT}`;ctx.fillStyle='#b9c2ff';ctx.fillText('일반 모드: 엘리베이터(3/4/5) · 캐릭터 M/F/G · 꺾기 E · 일시정지 2',W/2,555);
+  dim(.7);ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font=`800 30px ${FONT}`;ctx.fillText('무한 계단',W/2,60);
+  ctx.font=`700 16px ${FONT}`;ctx.fillStyle='#ffd24a';ctx.fillText('코인 '+coins,W/2,86);
+  cbtn(W/2-130,104,260,46,'걸어서 시작','P / = / Backspace','#3a86d9');
+  cbtn(W/2-130,158,126,46,'PVP 랜덤','랜덤 매칭','#d9435a',online);
+  cbtn(W/2+4,158,126,46,'PVP 방','방이름 입력','#8a4fd0',online);
+  gbtn(W/2-130,212,'남자','m');gbtn(W/2+4,212,'여자','f');
+  ctx.textAlign='center';ctx.font=`600 12px ${FONT}`;ctx.fillStyle=online?'#7ee787':'#ff8a80';
+  ctx.fillText((online?'● 온라인':'○ 오프라인')+' · 닉네임 '+myName+' (탭해서 변경)',W/2,276);
+  ctx.fillStyle='#fff';ctx.font=`800 14px ${FONT}`;ctx.fillText('실시간 TOP 10',W/2,306);
+  ctx.font=`600 13px ${FONT}`;
+  if(!top10.length){ctx.fillStyle='#9aa0b4';ctx.fillText(online?'아직 기록이 없어요':'서버에 연결되면 랭킹이 보여요',W/2,340)}
+  top10.slice(0,10).forEach((r,i)=>{const y=328+i*17;ctx.fillStyle=r.name===myName?'#ffd24a':'#dfe4ff';ctx.textAlign='left';ctx.fillText((i+1)+'. '+r.name+(r.live?' ●':''),W/2-120,y);ctx.textAlign='right';ctx.fillText((r.score||r.v||0)+'계단',W/2+120,y)});
+  ctx.textAlign='center';ctx.font=`600 11px ${FONT}`;ctx.fillStyle='#b9c2ff';
+  ctx.fillText('엘리베이터: 시작 후 첫 계단 전에 (키 3/4/5)',W/2,496);ctx.fillText('캐릭터 M/F/G/S · 꺾기 E · 일시정지 2',W/2,512);
 }
-function formatTime(ms){if(!Number.isFinite(+ms))return '-';const v=Math.max(0,+ms);return (v/1000).toFixed(2)+'초'}
-function start200Time(){if(st!=='ready')return;reset();timeMode=true;timeStarted=0;timeElapsed=0;timeResult=null;timerOn=true;gauge=1;st='play';flash('200계단을 올라가세요!')}
-function drawTimeResult(){dim(.76);ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font=`800 34px ${FONT}`;ctx.fillText('200타임 완주!',W/2,210);ctx.fillStyle='#ffd24a';ctx.font=`800 30px ${FONT}`;ctx.fillText(formatTime(timeResult),W/2,260);ctx.fillStyle='#dfe4ff';ctx.font=`600 15px ${FONT}`;ctx.fillText('온라인이면 기록이 자동 저장됩니다',W/2,300);cbtn(W/2-110,340,220,48,'메뉴로 돌아가기','','#596174')}
 
 function drawCoinHUD(){
   ctx.save();ctx.textAlign='left';
@@ -372,7 +360,6 @@ function draw(){
   if(gauge>0){rr(20,20,Math.max(10,(W-40)*gauge),14,7);ctx.fill()}
   if(st==='ready'){readyOverlay3()}else if(false)overlay('무한 계단',['오르기  P / = / Backspace','꺾기  E','일시정지  2','','아무 조작이나 눌러 시작','(화면 아래 버튼·터치도 가능)']);
   else if(st==='wait')waitOverlay();else if(st==='count')countOverlay();else if(st==='over'&&pvp)pvpOverlay();else if(st==='paused')overlay('일시정지',['2 키 또는 화면 터치로 계속']);
-  else if(st==='over'&&timeResult!==null)drawTimeResult();
   else if(st==='over'&&deadT>.6&&canRevive)reviveOverlay();
   else if(st==='over'&&deadT>.6)overlay('GAME OVER',[`${score}계단`,`최고 기록 ${best}`,'','P / = / Backspace / E 또는 터치로 다시 시작'],newBest?'신기록!':'');
 }
@@ -396,9 +383,7 @@ function connect(){
   s.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}onMsg(m)};
 }
 function onMsg(m){
-  if(m.t==='top'){top10=m.list||[];timeTop10=m.tlist||[]}
-  else if(m.t==='timeres'){flash((m.newBest?'신기록! ':'')+'200타임 '+formatTime(m.best)+' · '+m.rank+'위');}
-  else if(m.t==='rank'){if(m.mode==='time')timeTop10=m.list||[];else top10=m.list||[];}
+  if(m.t==='top'){top10=m.list||[]}
   else if(m.t==='match'){if(st==='wait'||(pvp&&pvp.result))startPvp(m.seed,m.opp,m.oppGender)}
   else if(m.t==='opp'&&pvp){pvp.oppScore=m.score;pvp.oppDead=!!m.dead;if(m.gender)pvp.oppGender=m.gender}
   else if(m.t==='rematch_wait'&&pvp){pvp.rematchMine=!!m.mine;pvp.rematchOther=!!m.other}
@@ -447,10 +432,56 @@ stepMove=function(kind){
   const before=p;oldStep(kind);
   if(p>before){const n=performance.now();dur=Math.max(60,Math.min(180,(n-prev)*.9));prev=t0=n}
 };
+
+// ───────── 신 (shin) ─────────
+// 그림은 비즈니스맨과 같은 CDN(jsDelivr) 폴더에서 불러와요.
+//   shin_idle.png : 가만히 있을 때 / 계단 오르고 가만히 있을 때   (1000038189.png)
+//   shin_up1.png  : 오르는 동작 첫 번째                            (1000038195 (1).png)
+//   shin_up2.png  : 오르는 동작 두 번째                            (1000038194.png)
+const SHIN_FACES_LEFT=true; // 그림 속 캐릭터가 왼쪽을 보고 있으면 true, 오른쪽이면 false
+const SHIN_H=68;            // 화면에 보이는 신의 키(px). 크기를 바꾸려면 이 숫자만 고치면 돼요
+const SHIN_BASE='https://cdn.jsdelivr.net/gh/arthur-ryu/infcdn@main/assets/';
+const SHIN_FILES={ // 파일 이름이 다르면 맨 앞 이름만 고치세요. 못 찾으면 뒤쪽 후보 이름을 차례로 시도해요
+  idle:['shin_idle.png','1000038189.png'],
+  up1:['shin_up1.png','1000038195%20(1).png','1000038195.png'],
+  up2:['shin_up2.png','1000038194.png']
+};
+const SI={};
+for(const k in SHIN_FILES){
+  const names=SHIN_FILES[k],img=new Image();let n=0;
+  img.crossOrigin='anonymous'; // 투명 여백 자동 정리에 필요해요 (jsDelivr는 허용)
+  img.onerror=()=>{if(++n<names.length)img.src=SHIN_BASE+names[n]};
+  img.src=SHIN_BASE+names[0];SI[k]=img;
+}
+const shinCrop={};
+function cropOf(k){ // 그림의 투명한 여백을 자동으로 잘라내서, 발 위치/가운데가 항상 같게 맞춰요
+  if(shinCrop[k])return shinCrop[k];
+  const im=SI[k];if(!im.naturalWidth)return null;
+  const cw=im.naturalWidth,ch=im.naturalHeight,c=document.createElement('canvas');c.width=cw;c.height=ch;
+  const g=c.getContext('2d');g.drawImage(im,0,0);
+  let ax=cw,ay=ch,bx=-1,by=-1;
+  try{const px=g.getImageData(0,0,cw,ch).data;
+    for(let yy=0;yy<ch;yy++)for(let xx=0;xx<cw;xx++)if(px[(yy*cw+xx)*4+3]>16){if(xx<ax)ax=xx;if(xx>bx)bx=xx;if(yy<ay)ay=yy;if(yy>by)by=yy}
+  }catch(e){}
+  if(bx<0){ax=0;ay=0;bx=cw-1;by=ch-1}
+  return shinCrop[k]={sx:ax,sy:ay,sw:bx-ax+1,sh:by-ay+1};
+}
+function drawShin(px,py,face){
+  const now=performance.now(),el=now-t0;
+  const k=(st!=='ready'&&p>0&&el<dur&&!dead)?(el<dur/2?'up1':'up2'):'idle'; // 오를 때 2장, 나머지는 가만히 있는 그림
+  const im=SI[k],c=cropOf(k),ci=cropOf('idle');
+  if(!im.naturalWidth||!c||!ci)return false; // 그림이 없으면 false → 기본 캐릭터로 대신 그려요
+  const u=SHIN_H/ci.sh,w=c.sw*u,h=c.sh*u;
+  ctx.save();ctx.translate(px,py);ctx.rotate(rot);ctx.scale(SHIN_FACES_LEFT?-face:face,1);
+  ctx.imageSmoothingEnabled=false;ctx.drawImage(im,c.sx,c.sy,c.sw,c.sh,-w/2,-h+2,w,h);ctx.restore();
+  return true;
+}
+
 // 캐릭터 (a = 아저씨). cx = 이미지에서 몸 중심의 가로 위치(비율)
 const CX={wait1:.52,wait2:.52,upwait:.51,up1:.34,up2:.34,up3:.53};
 const oldDraw=drawPlayer;
 drawPlayer=function(px,py,face,s,g=gender){
+  if(g==='n'){if(drawShin(px,py,face))return;return oldDraw(px,py,face,s,'m')}
   if(g!=='a')return oldDraw(px,py,face,s,g);
   const now=performance.now(),el=now-t0,idle=Math.floor(now/500)%2?'wait2':'wait1';
   let k=idle;
@@ -460,23 +491,24 @@ drawPlayer=function(px,py,face,s,g=gender){
   ctx.save();ctx.translate(px,py);ctx.rotate(rot);ctx.scale(-face,1); // 원본은 왼쪽을 봄
   ctx.imageSmoothingEnabled=false;ctx.drawImage(im,-w*CX[k],-h+2,w,h);ctx.restore();
 };
-// 캐릭터 선택 버튼 3개
-const BX={m:-130,f:-42,a:46},NAME={m:'남자',f:'여자',a:'비즈니스맨'};
+// 캐릭터 선택 버튼 4개 (남자 / 여자 / 비즈니스맨 / 신)
+const BX={m:-130,f:-64,a:2,n:68},BW=62,NAME={m:'남자',f:'여자',a:'비즈니스맨',n:'신'};
+let gy=235; // 선택 버튼 줄의 세로 위치 (그려질 때마다 갱신돼서 터치 영역과 항상 일치해요)
 function one(by,g){
-  ctx.fillStyle=gender===g?'#3fae5a':'#4b5060';rr(W/2+BX[g],by,84,46,12);ctx.fill();
-  ctx.save();ctx.translate(W/2+BX[g]+19,by+43);ctx.scale(.52,.52);drawPlayer(0,0,1,0,g);ctx.restore();
-  ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font=`800 ${NAME[g].length>3?10:14}px ${FONT}`;ctx.fillText(NAME[g],W/2+BX[g]+(NAME[g].length>3?58:57),by+28);
+  ctx.fillStyle=gender===g?'#3fae5a':'#4b5060';rr(W/2+BX[g],by,BW,46,12);ctx.fill();
+  ctx.save();ctx.translate(W/2+BX[g]+BW/2,by+31);ctx.scale(.4,.4);drawPlayer(0,0,1,0,g);ctx.restore();
+  ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font=`800 ${NAME[g].length>3?9:11}px ${FONT}`;ctx.fillText(NAME[g],W/2+BX[g]+BW/2,by+43);
 }
-gbtn=function(bx,by,t,g){one(by,g);if(g==='f')one(by,'a')};
+gbtn=function(bx,by,t,g){if(g==='m'){gy=by;for(const k in BX)one(by,k)}};
 addEventListener('pointerdown',e=>{
   if(st!=='ready'||modalOpen||e.target!==cv)return;
   const r=cv.getBoundingClientRect(),x0=(e.clientX-r.left)/r.width*W-W/2,y0=(e.clientY-r.top)/r.height*H;
-  if(y0<=212||y0>=258||x0<-130||x0>130)return;
+  if(y0<=gy||y0>=gy+46||x0<-130||x0>130)return;
   e.preventDefault();e.stopPropagation();
-  for(const g in BX)if(x0>=BX[g]&&x0<=BX[g]+84)setGender(g);
+  for(const g in BX)if(x0>=BX[g]&&x0<=BX[g]+BW)setGender(g);
 },true);
-addEventListener('keydown',e=>{if(!modalOpen&&e.code==='KeyG'&&!e.ctrlKey&&!e.metaKey)setGender('a')});
-try{if(localStorage.getItem('stairs_gender')==='a')gender='a'}catch(e){}
+addEventListener('keydown',e=>{if(modalOpen||e.ctrlKey||e.metaKey)return;if(e.code==='KeyG')setGender('a');else if(e.code==='KeyS')setGender('n')});
+try{const sg=localStorage.getItem('stairs_gender');if(sg==='a'||sg==='n')gender=sg}catch(e){}
 })();
 
 </script><!--skin-end-->
