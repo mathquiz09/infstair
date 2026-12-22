@@ -526,7 +526,7 @@ const oldDraw=drawPlayer;
 drawPlayer=function(px,py,face,s,g=gender){
   if(g!=='n'||(px===0&&py===0))return oldDraw(px,py,face,s,g); // 선택 버튼 미리보기는 그대로
   const climbing=st!=='ready'&&p>0&&!dead&&performance.now()-t0<dur;
-  const k=92/68; // 신 크기: 88을 올리면 더 커져요
+  const k=100/70; // 신 크기: 88을 올리면 더 커져요
   ctx.save();ctx.translate(px,py);ctx.scale(climbing?-k:k,k);ctx.translate(-px,-py);
   oldDraw(px,py,face,s,g);ctx.restore();
 };
